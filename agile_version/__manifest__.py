@@ -3,8 +3,8 @@
 {
     "name": "Agile Version",
     "summary": "Versions and releases for Agile Boards in Odoo Project",
-    "version": "20.0.1.0.0",
-    "category": "Project",
+    "version": "20.0.1.0.1",
+    "category": "Hidden/Project",
     "website": "https://github.com/OCA/project",
     "author": "Lansana Barry Sow, APSL-Nagarro, Odoo Community Association (OCA)",
     "maintainers": ["lbarry-apsl"],

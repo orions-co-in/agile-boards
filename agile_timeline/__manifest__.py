@@ -5,7 +5,7 @@
 {
     "name": "Agile Timeline",
     "summary": "Timeline view for Agile Boards roadmaps in Odoo Project",
-    "version": "20.0.1.0.0",
+    "version": "20.0.1.0.1",
     "development_status": "Production/Stable",
     "author": "ACSONE SA/NV, "
     "Tecnativa, "
@@ -13,7 +13,7 @@
     "Onestein, "
     "Trobz, "
     "Odoo Community Association (OCA)",
-    "category": "web",
+    "category": "Hidden/Web",
     "license": "AGPL-3",
     "website": "https://github.com/OCA/web",
     "depends": ["web"],

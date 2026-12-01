@@ -4,8 +4,8 @@
 
 {
     "name": "Agile Scrum",
-    "version": "20.0.1.6.0",
-    "category": "Project",
+    "version": "20.0.1.6.1",
+    "category": "Hidden/Project",
     "website": "https://github.com/OCA/project-agile",
     "author": "Binhex, Odoo Community Association (OCA)",
     "license": "AGPL-3",
