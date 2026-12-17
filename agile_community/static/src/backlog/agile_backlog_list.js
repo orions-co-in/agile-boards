@@ -238,6 +238,25 @@ export class AgileBacklogRenderer extends ListRenderer {
         return this.props.list.groups?.find((group) => group.id === groupId);
     }
 
+    /**
+     * The section of a sprint (or of the Backlog, value false). A list reload gives every section a new
+     * id, so after a move or an Undo the section is found by its sprint, not by the id seen before.
+     */
+    groupByValue(value) {
+        return this.props.list.groups?.find((group) => (group.value || false) === (value || false));
+    }
+
+    /** The record behind a move, found again after a reload by its database id. */
+    recordByResId(resId) {
+        for (const group of this.props.list.groups || []) {
+            const record = group.list?.records.find((item) => item.resId === resId);
+            if (record) {
+                return { record, group };
+            }
+        }
+        return null;
+    }
+
     isCompletedGroup(group) {
         return this.sprintFor(group)?.state === "done";
     }
@@ -259,6 +278,7 @@ export class AgileBacklogRenderer extends ListRenderer {
             recordId,
             resId: record.resId,
             groupId,
+            groupValue: group.value || false,
             index,
             previousId: records[index - 1]?.id ?? null,
             key: record.data.issue_key || record.data.name,
@@ -296,12 +316,22 @@ export class AgileBacklogRenderer extends ListRenderer {
     }
 
     /** Word the result of a finished move, offer Undo and refresh the sprint headers. */
-    async finishMove(snapshot, targetGroupId) {
-        const targetGroup = this.groupById(targetGroupId);
-        const sameGroup = targetGroupId === snapshot.groupId;
+    async finishMove(snapshot, targetGroupId, targetValue) {
+        const targetGroup = this.groupById(targetGroupId) || this.groupByValue(targetValue);
+        if (!targetGroup) {
+            // The list was reloaded while the issue moved and the section is gone: show what the server holds.
+            await this.props.list.model.load();
+            await this.refreshInfo();
+            return;
+        }
+        const sameGroup = (targetGroup.value || false) === snapshot.groupValue;
         let message;
         if (sameGroup) {
-            const index = targetGroup.list.records.findIndex((r) => r.id === snapshot.recordId);
+            const index = targetGroup.list.records.findIndex((r) => r.resId === snapshot.resId);
+            if (index < 0) {
+                await this.refreshInfo();
+                return;
+            }
             if (index === snapshot.index) {
                 return;
             }
@@ -309,14 +339,25 @@ export class AgileBacklogRenderer extends ListRenderer {
         } else {
             message = moveMessage(snapshot.key, snapshot.from, this.location(targetGroup));
         }
-        const undo = () => this.undoMove(snapshot, targetGroupId);
+        const undo = () => this.undoMove(snapshot, targetGroup.value || false);
         this.say(message, { undo });
         await this.refreshInfo();
     }
 
-    async undoMove(snapshot, currentGroupId) {
+    /** The row to put the issue after on Undo: the one that sat above it, if it is still in that section. */
+    previousIdFor(snapshot, group) {
+        const records = group.list.records;
+        return records.some((record) => record.id === snapshot.previousId) ? snapshot.previousId : null;
+    }
+
+    async undoMove(snapshot, currentValue) {
         try {
-            await this.props.list.moveRecords([snapshot.recordId], snapshot.previousId, snapshot.groupId);
+            const current = this.recordByResId(snapshot.resId);
+            const back = this.groupByValue(snapshot.groupValue);
+            if (!current || !back) {
+                throw new Error(_t("the list changed since the move"));
+            }
+            await this.props.list.moveRecords([current.record.id], this.previousIdFor(snapshot, back), back.id);
             this.announce(_t("Move undone."));
             await this.refreshInfo();
         } catch (error) {
@@ -326,14 +367,26 @@ export class AgileBacklogRenderer extends ListRenderer {
     }
 
     // Odoo 20 calls sortDrop(dataRowId, params): the group of the dragged row comes from the row itself.
+    /** The nearest row above (or the row itself) that says which section it belongs to. */
+    sectionRowBefore(row) {
+        let current = row;
+        while (current && !current.dataset?.groupId) {
+            current = current.previousElementSibling;
+        }
+        return current || row;
+    }
+
     async sortDrop(dataRowId, params) {
         const dataGroupId = params.element?.dataset.groupId;
         const snapshot = dataGroupId ? this.snapshotRecord(dataRowId, dataGroupId) : null;
         if (!snapshot) {
             return super.sortDrop(dataRowId, params);
         }
+        // A drop on a row that belongs to no section (the add-issue row, an empty sprint) counts for the section above it.
+        params = { ...params, previous: this.sectionRowBefore(params.previous) };
         const targetGroupId = params.previous?.dataset.groupId || dataGroupId;
         const targetGroup = this.groupById(targetGroupId);
+        const targetValue = targetGroup ? targetGroup.value || false : snapshot.groupValue;
         if (targetGroup && this.isCompletedGroup(targetGroup)) {
             this.say(_t("Completed sprints cannot take issues here. Use the sprint's Correct action."), {
                 type: "warning",
@@ -347,7 +400,7 @@ export class AgileBacklogRenderer extends ListRenderer {
             await this.refuseMove(snapshot, error);
             return;
         }
-        await this.finishMove(snapshot, targetGroupId);
+        await this.finishMove(snapshot, targetGroupId, targetValue);
     }
 
     getRowClass(record) {
@@ -440,7 +493,7 @@ export class AgileBacklogRenderer extends ListRenderer {
             await this.refuseMove(snapshot, error);
             return;
         }
-        await this.finishMove(snapshot, groupId);
+        await this.finishMove(snapshot, groupId, snapshot.groupValue);
         this.focusRecordRow(recordId);
     }
 
@@ -507,7 +560,7 @@ export class AgileBacklogRenderer extends ListRenderer {
             await this.refuseMove(snapshot, error);
             return;
         }
-        await this.finishMove(snapshot, targetGroup.id);
+        await this.finishMove(snapshot, targetGroup.id, targetGroup.value || false);
         this.focusRecordRow(snapshot.recordId);
     }
 
